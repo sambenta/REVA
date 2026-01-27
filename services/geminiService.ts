@@ -1,9 +1,9 @@
-import { GoogleGenAI, ChatSession } from "@google/genai";
+import { GoogleGenAI, Chat } from "@google/genai";
 import { SYSTEM_INSTRUCTION } from '../constants';
 import { Property } from '../types';
 
 let client: GoogleGenAI | null = null;
-let chatSession: ChatSession | null = null;
+let chatSession: Chat | null = null;
 
 export const initializeGemini = () => {
     if (!process.env.API_KEY) {
@@ -17,11 +17,6 @@ export const startChat = async (likedProperties: Property[], userLocale: string 
     if (!client) initializeGemini();
     if (!client) throw new Error("Gemini client not initialized");
 
-    // If a session already exists, we don't want to hard reset it,
-    // but we do want to inform the model if the context has changed.
-    // This is handled by `updateContext` calling logic in the component,
-    // or we can lazily handle it.
-    // For this implementation, startChat ensures a session exists.
     if (chatSession) {
         return;
     }
@@ -46,10 +41,6 @@ export const updateContext = async (likedProperties: Property[]) => {
         await startChat(likedProperties);
         return;
     }
-    // Send a passive message to update model's context about matches
-    // We wrap this so the user doesn't see it as their own message in the UI (handled by UI filtering if needed, 
-    // but here we rely on the model just accepting it). 
-    // To keep it clean, we can just assume the model is smart enough to handle "System Note"
     const contextMsg = `[System Update] User's liked properties list is now: ${JSON.stringify(likedProperties.map(p => ({ title: p.title, address: p.address })))}.`;
     try {
         await chatSession.sendMessage({ message: contextMsg });
@@ -60,7 +51,6 @@ export const updateContext = async (likedProperties: Property[]) => {
 
 export const sendMessage = async (message: string): Promise<{ text: string, groundingMetadata?: any }> => {
     if (!chatSession) {
-         // Lazy init fallback
          await startChat([]);
     }
     if (!chatSession) throw new Error("Chat session could not be started");
@@ -73,4 +63,63 @@ export const sendMessage = async (message: string): Promise<{ text: string, grou
         text: response.text || "I'm having trouble connecting to the network right now.",
         groundingMetadata: response.candidates?.[0]?.groundingMetadata
     };
+};
+
+/**
+ * Generates a cinematic video tour for a property using Veo.
+ */
+export const generateVideoTour = async (property: Property, onProgress: (msg: string) => void): Promise<string> => {
+    // Create a fresh instance for Veo as per guidelines to ensure correct API key
+    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    
+    onProgress("Initializing cinematic engine...");
+
+    // Convert property image to base64 for the starting frame
+    onProgress("Capturing property essence...");
+    const imageResponse = await fetch(property.imageUrl);
+    const blob = await imageResponse.blob();
+    const base64Image = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve((reader.result as string).split(',')[1]);
+        reader.readAsDataURL(blob);
+    });
+
+    onProgress("Scouting virtual angles...");
+    let operation = await ai.models.generateVideos({
+        model: 'veo-3.1-fast-generate-preview',
+        prompt: `A cinematic slow-motion drone tour of this home: ${property.title}. High-end real estate videography, warm sunset lighting, showing off the architecture and the vibe of ${property.address}. Modern, luxurious feel.`,
+        image: {
+            imageBytes: base64Image,
+            mimeType: blob.type
+        },
+        config: {
+            numberOfVideos: 1,
+            resolution: '720p',
+            aspectRatio: '9:16'
+        }
+    });
+
+    const messages = [
+        "Rendering cinematic lighting...",
+        "Smoothing camera movement...",
+        "Applying color grade...",
+        "Optimizing 3D textures...",
+        "Finalizing the highlight reel..."
+    ];
+    let msgIndex = 0;
+
+    while (!operation.done) {
+        onProgress(messages[msgIndex % messages.length]);
+        msgIndex++;
+        await new Promise(resolve => setTimeout(resolve, 10000));
+        operation = await ai.operations.getVideosOperation({ operation });
+    }
+
+    const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
+    if (!downloadLink) throw new Error("Video generation failed - no URI returned");
+
+    onProgress("Polishing the final cut...");
+    const videoResponse = await fetch(`${downloadLink}&key=${process.env.API_KEY}`);
+    const videoBlob = await videoResponse.blob();
+    return URL.createObjectURL(videoBlob);
 };

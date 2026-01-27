@@ -4,10 +4,23 @@ import SwipeDeck from './components/SwipeDeck';
 import MatchList from './components/MatchList';
 import ChatView from './components/ChatView';
 import { Property, ViewState } from './types';
+import { APP_DOMAIN } from './constants';
 
 const App = () => {
     const [view, setView] = useState<ViewState>(ViewState.SWIPE);
     const [matches, setMatches] = useState<Property[]>([]);
+
+    // Handle deep linking: Check for /property/:id in the URL
+    // If found, we pass this ID to SwipeDeck to ensure it shows up first.
+    const [initialPropertyId] = useState<string | undefined>(() => {
+        if (typeof window !== 'undefined') {
+            const path = window.location.pathname;
+            // Matches /property/123 or property/123
+            const match = path.match(/\/property\/([\w-]+)/);
+            return match ? match[1] : undefined;
+        }
+        return undefined;
+    });
 
     const handleMatch = (property: Property) => {
         // Prevent duplicates
@@ -25,12 +38,16 @@ const App = () => {
         <div className="relative h-[100dvh] bg-gray-100 w-full max-w-md mx-auto shadow-2xl overflow-hidden flex flex-col font-sans">
             {/* Top Bar */}
             <div className="h-16 bg-white flex items-center justify-between shadow-sm z-30 px-6 shrink-0 relative">
-                <div className="flex items-center gap-2">
+                <button 
+                    onClick={() => handleNavClick(ViewState.SWIPE)}
+                    className="flex items-center gap-2 hover:opacity-80 transition-opacity focus:outline-none"
+                    title={`Home - ${APP_DOMAIN}`}
+                >
                     <div className="bg-brand-dark p-1.5 rounded-lg shadow-sm">
                         <span className="text-white font-bold text-xs">REVA.ESTATE</span>
                     </div>
                     <h1 className="text-xl font-extrabold tracking-tight text-brand-dark">Orchestrator</h1>
-                </div>
+                </button>
                 <div 
                     className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-400 cursor-pointer hover:bg-gray-200 transition-colors"
                     onClick={() => handleNavClick(ViewState.PROFILE)}
@@ -45,7 +62,7 @@ const App = () => {
                 
                 <div className={`absolute inset-0 w-full h-full ${view === ViewState.SWIPE ? 'z-10 opacity-100' : 'z-0 opacity-0 pointer-events-none'}`}>
                     <div className="h-full p-4 overflow-hidden flex flex-col items-center justify-center">
-                         <SwipeDeck onMatch={handleMatch} />
+                         <SwipeDeck onMatch={handleMatch} initialPropertyId={initialPropertyId} />
                     </div>
                 </div>
 
@@ -64,7 +81,7 @@ const App = () => {
                         </div>
                         <h2 className="text-xl font-bold text-gray-800">Sam Benta</h2>
                         <p className="text-gray-500 mb-1">Aspiring Homeowner</p>
-                        <a href="https://www.reva.estate" target="_blank" rel="noreferrer" className="text-xs text-brand-blue mb-6 hover:underline font-medium block">www.reva.estate</a>
+                        <a href={`https://${APP_DOMAIN}`} target="_blank" rel="noreferrer" className="text-xs text-brand-blue mb-6 hover:underline font-medium block">{APP_DOMAIN}</a>
                         
                         <div className="w-full space-y-3">
                             <div className="bg-white p-4 rounded-xl shadow-sm flex justify-between items-center border border-gray-100">

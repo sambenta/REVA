@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Send, Bot, User, Sparkles, MapPin, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react';
+import { Send, Bot, User, Sparkles, MapPin, ExternalLink, ChevronDown, ChevronUp, LineChart, Megaphone, Database, Users } from 'lucide-react';
 import { ChatMessage, Property } from '../types';
 import { startChat, sendMessage, updateContext } from '../services/geminiService';
 import AgentNetwork from './AgentNetwork';
+import { APP_DOMAIN, AGENT_PERSONAS } from '../constants';
 
 interface ChatViewProps {
     likedProperties: Property[];
@@ -12,12 +13,12 @@ const ChatView: React.FC<ChatViewProps> = ({ likedProperties }) => {
     // Initialize state with language-aware greeting
     const [messages, setMessages] = useState<ChatMessage[]>(() => {
         const lang = typeof navigator !== 'undefined' ? navigator.language : 'en-US';
-        let text = "Hello! I'm REVA. My network of agents is ready to assist you in English, Spanish, or French. We can analyze market value, neighborhood vibes, or specific property details. What's on your mind?";
+        let text = `Hello! Welcome to ${APP_DOMAIN}. I'm REVA. My network of agents is ready to assist you in English, Spanish, or French. We can analyze market value, neighborhood vibes, or specific property details. What's on your mind?`;
         
         if (lang.startsWith('es')) {
-            text = "¡Hola! Soy REVA. Mi red de agentes está lista para ayudarte en español, inglés o francés. Podemos analizar el valor de mercado, el ambiente del vecindario o detalles específicos de la propiedad. ¿En qué estás pensando?";
+            text = `¡Hola! Bienvenido a ${APP_DOMAIN}. Soy REVA. Mi red de agentes está lista para ayudarte en español, inglés o francés. Podemos analizar el valor de mercado, el ambiente del vecindario o detalles específicos de la propiedad. ¿En qué estás pensando?`;
         } else if (lang.startsWith('fr')) {
-            text = "Bonjour ! Je suis REVA. Mon réseau d'agents est prêt à vous aider en français, anglais ou espagnol. Nous pouvons analyser la valeur marchande, l'ambiance du quartier ou les détails spécifiques de la propriété. À quoi pensez-vous ?";
+            text = `Bonjour ! Bienvenue sur ${APP_DOMAIN}. Je suis REVA. Mon réseau d'agents est prêt à vous aider en français, anglais ou espagnol. Nous pouvons analyser la valeur marchande, l'ambiance du quartier ou les détails spécifiques de la propriété. À quoi pensez-vous ?`;
         }
 
         return [{ 
@@ -33,6 +34,20 @@ const ChatView: React.FC<ChatViewProps> = ({ likedProperties }) => {
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const prevLikedCount = useRef(likedProperties.length);
     const isFirstMount = useRef(true);
+
+    const SUGGESTIONS = [
+        "💰 Investment Potential",
+        "🏘️ Neighborhood Vibe",
+        "📉 Price History",
+        "🏫 Local Schools",
+    ];
+
+    const AGENT_CONSULTS = [
+        { name: 'Analytics', icon: LineChart, color: '#2A9D8F', persona: AGENT_PERSONAS.ANALYTICS },
+        { name: 'Marketing', icon: Megaphone, color: '#E9C46A', persona: AGENT_PERSONAS.MARKETING },
+        { name: 'Acquisition', icon: Database, color: '#457B9D', persona: AGENT_PERSONAS.ACQUISITION },
+        { name: 'Engagement', icon: Users, color: '#E76F51', persona: AGENT_PERSONAS.ENGAGEMENT },
+    ];
 
     useEffect(() => {
         const init = async () => {
@@ -61,13 +76,11 @@ const ChatView: React.FC<ChatViewProps> = ({ likedProperties }) => {
         if (isLoading) setShowNetwork(true);
     }, [isLoading]);
 
-    const handleSend = async () => {
-        if (!input.trim()) return;
-
+    const handleMessageSubmit = async (text: string) => {
         const userMsg: ChatMessage = {
             id: Date.now().toString(),
             role: 'user',
-            text: input
+            text: text
         };
 
         setMessages(prev => [...prev, userMsg]);
@@ -75,11 +88,11 @@ const ChatView: React.FC<ChatViewProps> = ({ likedProperties }) => {
         setIsLoading(true);
 
         try {
-            const { text, groundingMetadata } = await sendMessage(input);
+            const { text: responseText, groundingMetadata } = await sendMessage(text);
             const botMsg: ChatMessage = {
                 id: (Date.now() + 1).toString(),
                 role: 'model',
-                text: text,
+                text: responseText,
                 groundingMetadata
             };
             setMessages(prev => [...prev, botMsg]);
@@ -93,6 +106,23 @@ const ChatView: React.FC<ChatViewProps> = ({ likedProperties }) => {
         } finally {
             setIsLoading(false);
         }
+    };
+
+    const handleAgentConsult = async (agent: typeof AGENT_CONSULTS[0]) => {
+        if (isLoading) return;
+        const prompt = `Consult with the ${agent.persona} regarding my current matches. What specific domain expertise can they share about these properties right now?`;
+        await handleMessageSubmit(prompt);
+    };
+
+    const handleSend = async () => {
+        if (!input.trim()) return;
+        await handleMessageSubmit(input);
+    };
+
+    const handleAnalyticsQuery = async () => {
+        if (isLoading) return;
+        const prompt = "Please ask the Analytics Agent to provide a detailed price history analysis and investment potential for my matched properties.";
+        await handleMessageSubmit(prompt);
     };
 
     const handleKeyPress = (e: React.KeyboardEvent) => {
@@ -213,8 +243,41 @@ const ChatView: React.FC<ChatViewProps> = ({ likedProperties }) => {
                 <div ref={messagesEndRef} />
             </div>
 
-            {/* Input */}
+            {/* Input Area */}
             <div className="p-4 bg-white border-t pb-8 sm:pb-4 z-20">
+                
+                {/* Consult Specialist Hub */}
+                <div className="mb-3">
+                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-[0.2em] mb-2 block ml-1">Consult Specialist</span>
+                    <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                        {AGENT_CONSULTS.map((agent) => (
+                            <button
+                                key={agent.name}
+                                onClick={() => handleAgentConsult(agent)}
+                                disabled={isLoading}
+                                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-gray-50 border border-gray-100 rounded-lg transition-all hover:border-gray-300 active:scale-95 disabled:opacity-50 group"
+                            >
+                                <agent.icon size={12} style={{ color: agent.color }} className="group-hover:scale-110 transition-transform" />
+                                <span className="text-[10px] font-bold text-gray-600">{agent.name}</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Suggested Prompts */}
+                <div className="flex gap-2 mb-3 overflow-x-auto no-scrollbar w-full pb-1">
+                    {SUGGESTIONS.map((text) => (
+                        <button
+                            key={text}
+                            onClick={() => handleMessageSubmit(text)}
+                            disabled={isLoading}
+                            className="shrink-0 px-3 py-1.5 bg-white border border-gray-200 text-gray-600 rounded-full text-xs font-semibold shadow-sm hover:border-brand-blue hover:text-brand-blue hover:bg-brand-light/20 transition-all active:scale-95 disabled:opacity-50"
+                        >
+                            {text}
+                        </button>
+                    ))}
+                </div>
+
                 <div className="flex gap-2 items-end bg-gray-50 p-2 rounded-xl border border-gray-200 focus-within:ring-2 focus-within:ring-brand-dark/20 transition-all">
                     <textarea
                         value={input}
@@ -224,6 +287,17 @@ const ChatView: React.FC<ChatViewProps> = ({ likedProperties }) => {
                         className="flex-1 bg-transparent border-none focus:ring-0 resize-none max-h-32 p-2 text-sm outline-none text-gray-800"
                         rows={1}
                     />
+
+                    {/* Analytics Agent Button */}
+                    <button 
+                        onClick={handleAnalyticsQuery}
+                        disabled={isLoading || likedProperties.length === 0}
+                        className="p-2 text-brand-dark/70 hover:text-brand-dark hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                        title="Get Analytics Report"
+                    >
+                        <LineChart size={20} />
+                    </button>
+
                     <button 
                         onClick={handleSend}
                         disabled={!input.trim() || isLoading}
